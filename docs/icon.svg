@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b7cf0"/>
+      <stop offset="1" stop-color="#1a4fb4"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg)"/>
+  <!-- shield -->
+  <path d="M512 176 L792 272 V508 C792 676 678 800 512 860 C346 800 232 676 232 508 V272 Z" fill="#ffffff"/>
+  <!-- network port -->
+  <path d="M372 388 H652 V600 H588 V656 H436 V600 H372 Z" fill="#1f5fd1"/>
+  <g fill="#ffffff">
+    <rect x="418" y="388" width="28" height="92" rx="6"/>
+    <rect x="474" y="388" width="28" height="92" rx="6"/>
+    <rect x="530" y="388" width="28" height="92" rx="6"/>
+    <rect x="586" y="388" width="28" height="92" rx="6"/>
+  </g>
+</svg>

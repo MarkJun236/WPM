@@ -1,0 +1,14 @@
+# Build output (binaries are published as GitHub Releases)
+dist/
+*.exe
+*.syso
+
+# Machine-specific build settings
+scripts/build.local.env
+
+# OS and tool files
+.DS_Store
+Thumbs.db
+.claude/
+.idea/
+.vscode/

@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WPM 端口管理</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --line: #e1e4e9; --text: #1b1f26; --muted: #667085;
+    --accent: #1f5fd1; --accent-ink: #ffffff;
+    --open: #b42318; --open-bg: #fde8e6;
+    --restricted: #93500a; --restricted-bg: #fdefd3;
+    --blocked: #17663a; --blocked-bg: #dff3e6;
+    --local: #4a5565; --local-bg: #e9ecf1;
+    --warn-bg: #fff4d6; --warn-line: #e9c867; --warn-ink: #5c4300;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    display: flex; flex-direction: column;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  button {
+    border: 1px solid var(--line); background: var(--panel); border-radius: 6px;
+    padding: 5px 12px; cursor: pointer; white-space: nowrap;
+  }
+  button:hover:not(:disabled) { border-color: #b5bcc8; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  button.danger { color: var(--open); }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 14px 20px; }
+  .titlebar { display: flex; align-items: baseline; gap: 12px; }
+  h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  .build { color: var(--muted); font-size: 12px; }
+  .titlebar .spacer { flex: 1; }
+  .profiles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .chip {
+    border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12.5px;
+    background: var(--bg); color: var(--muted);
+  }
+  .chip.active { color: var(--text); border-color: #b5bcc8; background: var(--panel); }
+  .chip.off.active { background: var(--open-bg); border-color: #f0b4ae; color: var(--open); }
+  .chip.on.active { background: var(--blocked-bg); border-color: #a9d8bb; color: var(--blocked); }
+
+  .banner { padding: 10px 20px; border-bottom: 1px solid var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); }
+  .banner.pending { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 5; }
+  .banner.pending .msg { flex: 1; }
+  .banner.pending .count { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .banner.error { background: var(--open-bg); border-color: #f0b4ae; color: var(--open); }
+
+  .toolbar { display: flex; align-items: center; gap: 14px; padding: 12px 20px; }
+  .toolbar input[type=search] {
+    border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; width: 240px; background: var(--panel);
+  }
+  .toolbar label { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
+  .summary { margin-left: auto; color: var(--muted); font-size: 13px; }
+
+  main { flex: 1; overflow: auto; padding: 0 20px 20px; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12.5px; font-weight: 600; color: var(--muted); position: sticky; top: 0; background: var(--panel); z-index: 1; }
+  tr:last-child td { border-bottom: 0; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.port { font-weight: 600; }
+  .sub { color: var(--muted); font-size: 12.5px; }
+  .addr { font-size: 12.5px; color: var(--muted); word-break: break-all; }
+  .badge {
+    display: inline-block; border-radius: 4px; padding: 1px 8px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  }
+  .badge.open { background: var(--open-bg); color: var(--open); }
+  .badge.restricted { background: var(--restricted-bg); color: var(--restricted); }
+  .badge.blocked { background: var(--blocked-bg); color: var(--blocked); }
+  .badge.local-only { background: var(--local-bg); color: var(--local); }
+  .tag { font-size: 12px; color: var(--accent); border: 1px solid #b9cdf3; border-radius: 4px; padding: 0 6px; margin-left: 6px; white-space: nowrap; }
+  .basis { max-width: 320px; font-size: 12.5px; color: var(--muted); word-break: break-word; }
+  .actions { white-space: nowrap; text-align: right; }
+  .actions button { margin-left: 6px; padding: 3px 10px; font-size: 13px; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+
+  dialog { border: 1px solid var(--line); border-radius: 10px; padding: 0; width: 620px; max-width: calc(100vw - 40px); color: var(--text); }
+  dialog::backdrop { background: rgba(16, 24, 40, .45); }
+  .dlg-head { padding: 16px 20px 0; }
+  .dlg-head h2 { margin: 0; font-size: 16px; }
+  .dlg-body { padding: 12px 20px; max-height: 62vh; overflow: auto; }
+  .dlg-foot { padding: 12px 20px 16px; display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--line); }
+  .field-label { display: block; font-weight: 600; margin-bottom: 4px; }
+  textarea { width: 100%; min-height: 64px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; resize: vertical; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 4px 0 0; }
+  .plan { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .plan h3 { font-size: 13px; margin: 12px 0 4px; }
+  .plan h3:first-child { margin-top: 0; }
+  .rule { font-size: 12.5px; word-break: break-all; margin: 2px 0; }
+  .peer { display: flex; gap: 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .peer .ok { color: var(--blocked); }
+  .peer .cut { color: var(--open); }
+  .check { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; }
+  .check input { margin-top: 4px; }
+  .note { background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-ink); border-radius: 6px; padding: 8px 10px; margin-top: 10px; font-size: 13px; }
+  .err { color: var(--open); margin-top: 8px; font-size: 13px; }
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1b1f26; color: #fff;
+    padding: 9px 16px; border-radius: 8px; max-width: 80vw; display: none; z-index: 20;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="titlebar">
+    <h1>WPM 端口管理</h1>
+    <span class="build" id="build"></span>
+    <span class="spacer"></span>
+    <button id="refresh">刷新</button>
+  </div>
+  <div class="profiles" id="profiles"></div>
+</header>
+
+<div id="banners"></div>
+
+<div class="toolbar">
+  <input type="search" id="search" placeholder="搜索端口、进程或服务" aria-label="搜索">
+  <label><input type="checkbox" id="onlyExposed"> 只看开放和受限的端口</label>
+  <span class="summary" id="summary"></span>
+</div>
+
+<main>
+  <table>
+    <thead>
+      <tr>
+        <th>状态</th><th>协议</th><th>端口</th><th>进程</th><th>允许来源</th><th>依据</th><th></th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+
+<dialog id="dlg">
+  <div class="dlg-head"><h2 id="dlgTitle"></h2></div>
+  <div class="dlg-body">
+    <label class="field-label" for="from">允许的来源</label>
+    <textarea id="from" spellcheck="false" placeholder="例如 203.0.113.5, 10.0.0.0/8"></textarea>
+    <p class="hint">用逗号分隔。支持单个 IP、CIDR 网段(10.0.0.0/8)和起止范围(1.2.3.4-1.2.3.9)。名单以外的所有来源都会被阻止。</p>
+    <div class="err" id="dlgErr" hidden></div>
+    <div class="plan" id="plan" hidden></div>
+  </div>
+  <div class="dlg-foot">
+    <button id="dlgCancel">取消</button>
+    <button id="dlgPreview">预览</button>
+    <button id="dlgApply" class="primary" disabled>应用</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status"></div>
+
+<script>
+'use strict';
+
+// Build DOM with textContent only: process and rule names come from the
+// machine being inspected and must never be parsed as HTML.
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'class') node.className = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (v === true) node.setAttribute(k, '');
+    else if (v !== false && v != null) node.setAttribute(k, v);
+  }
+  for (const c of children.flat()) {
+    if (c == null || c === false) continue;
+    node.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return node;
+}
+const $ = (id) => document.getElementById(id);
+
+const VERDICT = { 'open': '开放', 'restricted': '受限', 'blocked': '已阻止', 'local-only': '仅本机' };
+const PROFILES = [[1, '域'], [2, '专用'], [4, '公用']];
+
+let api = null;
+let report = null;
+let scanError = '';
+let pending = { active: false };
+let dialog = { row: null, plannedFrom: null, plan: null };
+
+function verdictText(f) {
+  return VERDICT[f.verdict] + (f.uncertain ? '(待确认)' : '');
+}
+
+function remoteText(f) {
+  let s;
+  if (f.verdict === 'open') s = '任意';
+  else if (f.verdict === 'restricted') s = (f.allowedRemotes || []).join(', ');
+  else return '—';
+  if (f.blockedRemotes && f.blockedRemotes.length) s += '(排除 ' + f.blockedRemotes.join(', ') + ')';
+  return s;
+}
+
+function basisText(f) {
+  if (f.reason) return f.reason;
+  return (f.hits || []).map(h => (h.allow ? '' : '[阻止] ') + h.name + (h.certain ? '' : '?')).join(';');
+}
+
+// One row per port and process: the IPv4 and IPv6 listeners of the same
+// socket say the same thing twice.
+function groupFindings(findings) {
+  const groups = new Map();
+  for (const f of findings) {
+    const after = f.ifEnabled ? f.ifEnabled.verdict + (f.ifEnabled.uncertain ? '?' : '') : '';
+    const key = [f.proto, f.port, f.pid, f.verdict, f.uncertain, after].join('|');
+    if (!groups.has(key)) groups.set(key, { f, addrs: [] });
+    groups.get(key).addrs.push(f.addr);
+  }
+  return [...groups.values()];
+}
+
+function managedFor(f) {
+  return (report.managed || []).find(m => m.proto === f.proto && m.port === f.port);
+}
+
+function renderHeader() {
+  const box = $('profiles');
+  box.replaceChildren();
+  if (!report) return;
+  for (const [bit, name] of PROFILES) {
+    const st = report.policy.profiles[bit] || {};
+    const active = (report.policy.activeProfiles & bit) !== 0;
+    let text = name + '防火墙:' + (st.enabled ? '开启' : '关闭');
+    if (st.enabled) text += ',默认入站' + (st.defaultInboundAllow ? '允许' : '阻止');
+    if (st.blockAllInbound) text += ',阻止所有传入';
+    if (active) text += '(当前生效)';
+    box.append(el('span', { class: 'chip ' + (st.enabled ? 'on' : 'off') + (active ? ' active' : '') }, text));
+  }
+  box.append(el('span', { class: 'chip' },
+    '入站规则 ' + report.inboundRuleCount + ' 条,已排除不适用的 ' +
+    (report.ignoredPackageRules + report.ignoredTrustTupleRules) + ' 条'));
+}
+
+function renderBanners() {
+  const box = $('banners');
+  box.replaceChildren();
+  if (pending.active) {
+    box.append(el('div', { class: 'banner pending' },
+      el('span', { class: 'msg' },
+        pending.target + ' 的白名单已生效。请从名单内的机器新开一个连接,确认能连上再保留。剩余 ',
+        el('span', { class: 'count' }, pending.remaining + ' 秒'), ',超时自动回滚。'),
+      el('button', { class: 'primary', onclick: confirmPending }, '保留'),
+      el('button', { onclick: rollbackPending }, '立即回滚')));
+  }
+  if (scanError) box.append(el('div', { class: 'banner error' }, '扫描失败:' + scanError));
+  if (!report) return;
+  if (!report.elevated) {
+    box.append(el('div', { class: 'banner' }, '当前不是管理员身份:可以查看,但无法修改防火墙,部分进程信息也读不到。'));
+  }
+  const offActive = PROFILES.filter(([bit]) =>
+    (report.policy.activeProfiles & bit) && !(report.policy.profiles[bit] || {}).enabled).map(p => p[1]);
+  if (offActive.length) {
+    box.append(el('div', { class: 'banner' },
+      offActive.join('、') + '防火墙当前关闭,所有非本机端口都对任意来源开放,已有规则不生效。' +
+      '设置白名单时可以一并启用;“启用后”一行是按现有规则的预判。'));
+  }
+  if (report.policy.modifyState === 1) {
+    box.append(el('div', { class: 'banner' }, '防火墙受组策略管理,本地规则可能不生效。'));
+  }
+  for (const w of report.warnings || []) box.append(el('div', { class: 'banner' }, w));
+}
+
+function renderRows() {
+  const body = $('rows');
+  body.replaceChildren();
+  if (!report) return;
+  const q = $('search').value.trim().toLowerCase();
+  const onlyExposed = $('onlyExposed').checked;
+  const counts = { 'open': 0, 'restricted': 0, 'blocked': 0, 'local-only': 0 };
+  let shown = 0;
+
+  for (const { f, addrs } of groupFindings(report.findings)) {
+    counts[f.verdict]++;
+    if (onlyExposed && f.verdict !== 'open' && f.verdict !== 'restricted') continue;
+    const services = (f.services || []).join(', ');
+    if (q && ![String(f.port), f.proto, f.process, services].join(' ').toLowerCase().includes(q)) continue;
+    shown++;
+
+    const managed = managedFor(f);
+    const after = f.ifEnabled;
+    const statusCell = el('td', {},
+      el('span', { class: 'badge ' + f.verdict }, verdictText(f)),
+      after && el('div', { class: 'sub' }, '启用后:' + verdictText(after) +
+        (after.verdict === 'restricted' ? '(' + remoteText(after) + ')' : '')));
+    const actions = el('td', { class: 'actions' });
+    if (f.verdict !== 'local-only') {
+      actions.append(el('button', { onclick: () => openDialog(f, managed), disabled: !report.elevated },
+        managed ? '修改白名单' : '设置白名单'));
+      if (managed) {
+        actions.append(el('button', { class: 'danger', onclick: () => removeWhitelist(f), disabled: !report.elevated }, '移除'));
+      }
+    }
+    body.append(el('tr', {},
+      statusCell,
+      el('td', {}, f.proto),
+      el('td', { class: 'num port' }, f.port, managed && el('span', { class: 'tag' }, '已设白名单')),
+      el('td', {},
+        f.process || '未知进程',
+        el('div', { class: 'sub' }, 'PID ' + f.pid + (services ? ' · ' + services : '')),
+        el('div', { class: 'addr' }, addrs.join('  '))),
+      el('td', {}, managed && after ? managed.from : remoteText(f)),
+      el('td', { class: 'basis' }, basisText(after || f)),
+      actions));
+  }
+  if (!shown) {
+    body.append(el('tr', {}, el('td', { colspan: 7, class: 'empty' }, '没有符合条件的端口。')));
+  }
+  $('summary').textContent =
+    `开放 ${counts['open']} · 受限 ${counts['restricted']} · 已阻止 ${counts['blocked']} · 仅本机 ${counts['local-only']}`;
+}
+
+function render() { renderHeader(); renderBanners(); renderRows(); }
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.style.display = 'none'; }, 6000);
+}
+
+async function scan() {
+  $('refresh').disabled = true;
+  try {
+    report = await api.Scan();
+    scanError = '';
+  } catch (e) {
+    scanError = String(e);
+  }
+  $('refresh').disabled = false;
+  render();
+}
+
+async function pollPending() {
+  try {
+    const was = pending.active;
+    pending = await api.Pending();
+    if (pending.notice) { toast(pending.notice); }
+    if (was !== pending.active || pending.notice) { await scan(); } else { renderBanners(); }
+  } catch (e) { /* next tick retries */ }
+}
+
+async function confirmPending() {
+  try { await api.ConfirmPending(); toast('已保留。'); } catch (e) { toast(String(e)); }
+  await pollPending();
+}
+
+async function rollbackPending() {
+  try { await api.RollbackPending(); toast('已回滚到修改前的状态。'); } catch (e) { toast('回滚出错:' + e); }
+  await pollPending();
+}
+
+async function removeWhitelist(f) {
+  if (!confirm(`移除 ${f.proto} ${f.port} 的白名单?移除后该端口由其他规则决定,可能重新对所有来源开放。`)) return;
+  try { await api.RemoveWhitelist(f.proto, f.port); toast('已移除。'); } catch (e) { toast(String(e)); }
+  await scan();
+}
+
+function openDialog(f, managed) {
+  dialog = { row: f, plannedFrom: null, plan: null };
+  $('dlgTitle').textContent = `${managed ? '修改' : '设置'}白名单:${f.proto} ${f.port}(${f.process || '未知进程'})`;
+  $('from').value = managed && managed.from !== '任意' ? managed.from : '';
+  $('plan').hidden = true;
+  $('dlgErr').hidden = true;
+  $('dlgApply').disabled = true;
+  $('dlg').showModal();
+  $('from').focus();
+}
+
+function updateApplyEnabled() {
+  const p = dialog.plan;
+  const fresh = p && dialog.plannedFrom === $('from').value;
+  const forceOk = !p || p.outside === 0 || ($('force') && $('force').checked);
+  $('dlgApply').disabled = !(fresh && forceOk);
+}
+
+async function preview() {
+  const f = dialog.row, from = $('from').value;
+  $('dlgErr').hidden = true;
+  try {
+    const p = await api.PlanWhitelist(f.proto, f.port, from);
+    dialog.plan = p;
+    dialog.plannedFrom = from;
+    renderPlan(p);
+  } catch (e) {
+    dialog.plan = null;
+    $('plan').hidden = true;
+    $('dlgErr').textContent = String(e);
+    $('dlgErr').hidden = false;
+  }
+  updateApplyEnabled();
+}
+
+function renderPlan(p) {
+  const box = $('plan');
+  box.replaceChildren();
+  box.hidden = false;
+  box.append(el('h3', {}, '将创建的规则'));
+  for (const s of p.specs) {
+    box.append(el('div', { class: 'rule' }, (s.allow ? '允许 ' : '阻止 ') + s.remote));
+  }
+  if (p.replaces) box.append(el('p', { class: 'hint' }, `该端口已有的 ${p.replaces} 条 WPM 规则会被替换。`));
+
+  if (p.peers.length) {
+    box.append(el('h3', {}, '当前连到这个端口的来源'));
+    for (const peer of p.peers) {
+      box.append(el('div', { class: 'peer' }, el('span', {}, peer.addr),
+        el('span', { class: peer.allowed ? 'ok' : 'cut' }, peer.allowed ? '在名单内' : '不在名单内,生效后断开')));
+    }
+    box.append(el('p', { class: 'hint' }, '你自己的连接也在上面。如果它显示“不在名单内”,请先把它加进来源再应用。'));
+  }
+  if (p.peerWarning) box.append(el('div', { class: 'note' }, p.peerWarning));
+  if (p.groupPolicy) box.append(el('div', { class: 'note' }, '防火墙受组策略管理,本地规则可能不生效。'));
+
+  if (p.offProfiles.length) {
+    box.append(el('label', { class: 'check' },
+      el('input', { type: 'checkbox', id: 'enableFw', checked: true }),
+      el('span', {}, `同时启用${p.offProfiles.join('、')}防火墙。不启用的话规则只是写入,不会生效。启用后所有端口都按现有规则过滤,不只是这一个。`)));
+  }
+  if (p.outside > 0) {
+    box.append(el('label', { class: 'check' },
+      el('input', { type: 'checkbox', id: 'force', onchange: updateApplyEnabled }),
+      el('span', {}, `我确认要断开上面 ${p.outside} 个不在名单内的连接。`)));
+  }
+  box.append(el('div', { class: 'note' },
+    '应用后有 120 秒确认时间:请新开一个连接验证,确认无误再点“保留”,否则自动回滚。'));
+}
+
+async function apply() {
+  const f = dialog.row;
+  const enableFw = $('enableFw') ? $('enableFw').checked : false;
+  const force = $('force') ? $('force').checked : false;
+  $('dlgApply').disabled = true;
+  try {
+    const r = await api.ApplyWhitelist(f.proto, f.port, dialog.plannedFrom, enableFw, force);
+    $('dlg').close();
+    if (!r.effective) toast('规则已写入,但防火墙仍然关闭,所以尚未生效。');
+    await pollPending();
+    await scan();
+  } catch (e) {
+    $('dlgErr').textContent = String(e);
+    $('dlgErr').hidden = false;
+    updateApplyEnabled();
+  }
+}
+
+window.addEventListener('load', async () => {
+  api = window.go && window.go.main && window.go.main.App;
+  if (!api) {
+    scanError = '界面没有连上后端,请通过 wpm-gui.exe 打开。';
+    render();
+    return;
+  }
+  $('refresh').addEventListener('click', scan);
+  $('search').addEventListener('input', renderRows);
+  $('onlyExposed').addEventListener('change', renderRows);
+  $('from').addEventListener('input', updateApplyEnabled);
+  $('dlgCancel').addEventListener('click', () => $('dlg').close());
+  $('dlgPreview').addEventListener('click', preview);
+  $('dlgApply').addEventListener('click', apply);
+  try {
+    const info = await api.Info();
+    $('build').textContent = '版本 ' + info.build;
+  } catch (e) { /* version label is optional */ }
+  await scan();
+  await pollPending();
+  setInterval(pollPending, 1000);
+});
+</script>
+</body>
+</html>
