@@ -32,6 +32,15 @@ WPM 读取本机的监听端口和 Windows 防火墙规则,算出每个端口的
 | --- | --- |
 | ![设置白名单](docs/screenshot-whitelist.png) | ![等待确认](docs/screenshot-confirm.png) |
 
+## 下载
+
+到 [Releases](https://github.com/MarkJun236/WPM/releases) 页面下载:
+
+- `wpm-gui.exe`:桌面程序
+- `wpm.exe`:命令行
+
+两个都是独立的单文件程序,按需下载其一即可。exe 没有代码签名,首次运行时 Windows SmartScreen 可能会提示“未知发布者”。
+
 ## 使用
 
 需要 Windows 10 或更高版本。查看端口不需要管理员权限,但部分系统进程的信息会读不到;修改防火墙必须以管理员身份运行。
